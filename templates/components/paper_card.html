@@ -23,6 +23,17 @@
                  loading="lazy"
                  class="max-w-full max-h-full object-contain">
         </div>
+        <!-- Publication type overlay -->
+        {% if paper.publication_type == "ai_coauthored" %}
+        <div class="absolute top-2 left-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-accent/90 text-white shadow-sm">AI Co-Authored</span>
+        </div>
+        {% elif paper.publication_type %}
+        <div class="absolute top-2 left-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-primary/90 text-white shadow-sm">AI-Generated</span>
+        </div>
+        {% endif %}
+
         <!-- Stage indicator overlay -->
         {% set display_stage = effective_stage if effective_stage is defined else paper.review_stage %}
         {% if display_stage is defined and display_stage %}

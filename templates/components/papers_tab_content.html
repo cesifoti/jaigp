@@ -1,4 +1,6 @@
 <!-- Papers tab content — loaded via HTMX or included in initial page -->
+{% set content_target_id = content_target_id | default('papers-content') %}
+{% set publication_type = publication_type | default(None) %}
 
 <!-- Tab title -->
 <h2 class="text-3xl font-bold text-secondary mb-4" id="papers-title">
@@ -87,9 +89,9 @@
         </div>
         <div class="flex gap-2">
             {% if page > 1 %}
-            <button hx-get="/papers-tab?stage={{ stage }}&page=1" hx-target="#papers-content" hx-swap="innerHTML"
+            <button hx-get="/papers-tab?stage={{ stage }}&page=1{% if publication_type %}&publication_type={{ publication_type }}{% endif %}" hx-target="#{{ content_target_id }}" hx-swap="innerHTML"
                class="px-4 py-2 text-sm bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition">First</button>
-            <button hx-get="/papers-tab?stage={{ stage }}&page={{ page - 1 }}" hx-target="#papers-content" hx-swap="innerHTML"
+            <button hx-get="/papers-tab?stage={{ stage }}&page={{ page - 1 }}{% if publication_type %}&publication_type={{ publication_type }}{% endif %}" hx-target="#{{ content_target_id }}" hx-swap="innerHTML"
                class="px-4 py-2 text-sm bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition">Previous</button>
             {% endif %}
 
@@ -98,16 +100,16 @@
                     {% if p == page %}
                     <span class="px-4 py-2 text-sm bg-primary text-white rounded-md font-medium">{{ p }}</span>
                     {% else %}
-                    <button hx-get="/papers-tab?stage={{ stage }}&page={{ p }}" hx-target="#papers-content" hx-swap="innerHTML"
+                    <button hx-get="/papers-tab?stage={{ stage }}&page={{ p }}{% if publication_type %}&publication_type={{ publication_type }}{% endif %}" hx-target="#{{ content_target_id }}" hx-swap="innerHTML"
                        class="px-4 py-2 text-sm bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition">{{ p }}</button>
                     {% endif %}
                 {% endfor %}
             </div>
 
             {% if page < total_pages %}
-            <button hx-get="/papers-tab?stage={{ stage }}&page={{ page + 1 }}" hx-target="#papers-content" hx-swap="innerHTML"
+            <button hx-get="/papers-tab?stage={{ stage }}&page={{ page + 1 }}{% if publication_type %}&publication_type={{ publication_type }}{% endif %}" hx-target="#{{ content_target_id }}" hx-swap="innerHTML"
                class="px-4 py-2 text-sm bg-primary text-white rounded-md hover:bg-blue-700 transition">Next</button>
-            <button hx-get="/papers-tab?stage={{ stage }}&page={{ total_pages }}" hx-target="#papers-content" hx-swap="innerHTML"
+            <button hx-get="/papers-tab?stage={{ stage }}&page={{ total_pages }}{% if publication_type %}&publication_type={{ publication_type }}{% endif %}" hx-target="#{{ content_target_id }}" hx-swap="innerHTML"
                class="px-4 py-2 text-sm bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition">Last</button>
             {% endif %}
         </div>

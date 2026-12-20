@@ -119,171 +119,48 @@ def _tab_counts(db: Session, publication_type: str = None) -> dict:
     return tab_counts
 
 
+def _build_homepage_section(db: Session, publication_type: str, title: str, stage: int) -> dict:
+    """Build one category's section dict for the homepage (page 1 of a given stage tab).
+
+    per_page must match /papers-tab's own page size for the same stage, so that
+    total_pages doesn't jump between this initial SSR render and the first
+    HTMX pagination click on the same tab.
+    """
+    per_page = 9 if stage == -2 else 18
+    tab_counts = _tab_counts(db, publication_type)
+    query = _base_query_for_stage(db, stage, publication_type)
+    order_cols = _order_cols_for_stage(stage)
+    total_papers = query.count()
+    total_pages = max(1, (total_papers + per_page - 1) // per_page)
+    papers = query.order_by(*order_cols).limit(per_page).all()
+
+    return {
+        "type": publication_type,
+        "title": title,
+        "papers": papers,
+        "tab_counts": tab_counts,
+        "stage": stage,
+        "stage_name": TAB_LABELS.get(stage, "All"),
+        "page": 1,
+        "total_pages": total_pages,
+        "total_papers": total_papers,
+    }
+
+
 @router.get("/", response_class=HTMLResponse)
 async def homepage(
     request: Request,
     db: Session = Depends(get_db),
-    stage: int = Query(None, ge=-3, le=5),
-    page: int = Query(1, ge=1),
-    # Keep backward compat with old status param
-    status: str = Query(None),
+    ai_generated_stage: int = Query(-2, ge=-2, le=5),
+    ai_coauthored_stage: int = Query(-2, ge=-2, le=5),
 ):
-    """Homepage with papers filtered by review stage tabs (0-5).
+    """Homepage with two independent per-category pipeline sections.
 
-    Tabs represent the last cleared milestone. Papers are sorted by
-    stage_entered_at (most recent first) within each tab.
+    Each section (AI-Generated, AI Co-Authored) has its own stage tab bar
+    and its own query param, so switching tabs in one never affects the
+    other. Tabs represent the last cleared milestone.
     """
-    # Backward compatibility: map old status to tab
-    if status == "under-review":
-        stage = 3
-    elif status == "submitted":
-        stage = 1
-
-    # Compute tab counts first (needed for default tab)
-    tab_counts = _tab_counts(db)
-
-    # Default to "Most Viewed" tab
-    if stage is None:
-        stage = -3
-
-    # Handle "All" (stage=-2) and "Most viewed" (stage=-3) tabs
-    if stage in (-2, -3):
-        all_per_page = 9
-        all_query = _base_query_for_stage(db, stage)
-        total_all = all_query.count()
-        total_all_pages = max(1, (total_all + all_per_page - 1) // all_per_page)
-        all_offset = (min(page, total_all_pages) - 1) * all_per_page
-
-        order_cols = _order_cols_for_stage(stage)
-        papers = (
-            all_query.order_by(*order_cols)
-            .limit(all_per_page)
-            .offset(all_offset)
-            .all()
-        )
-
-        user = request.session.get("user")
-        mottos = [
-            "Exploring ideas at the edge of authorship.",
-            "A journal for thinking out loud with machines.",
-            "Rigorous enough to learn, humble enough to laugh.",
-            "Where experiments count as contributions.",
-            "All models are wrong; some papers are interesting.",
-            "In curiosity we trust.",
-            "Taking ideas seriously, not ourselves.",
-            "We might be wrong. That's why we publish."
-        ]
-        motto = random.choice(mottos)
-
-        return templates.TemplateResponse(
-            "home.html",
-            {
-                "request": request,
-                "papers": papers,
-                "user": user,
-                "motto": motto,
-                "stage": stage,
-                "stage_name": TAB_LABELS.get(stage, "All"),
-                "stage_counts": tab_counts,
-                "tab_labels": TAB_LABELS,
-                "page": min(page, total_all_pages),
-                "total_pages": total_all_pages,
-                "total_papers": total_all,
-                "per_page": all_per_page
-            }
-        )
-
-    # Handle "Recent Movements" tab (stage=-1)
-    if stage == -1:
-        from models.stage_history import StageHistory
-        latest = (
-            db.query(
-                StageHistory.paper_id,
-                func.max(StageHistory.created_at).label("last_action"),
-            )
-            .group_by(StageHistory.paper_id)
-            .subquery()
-        )
-        papers = (
-            db.query(Paper)
-            .join(latest, Paper.id == latest.c.paper_id)
-            .filter(Paper.status.in_(["published", "ai_screen_rejected"]))
-            .order_by(latest.c.last_action.desc())
-            .limit(9)
-            .all()
-        )
-
-        user = request.session.get("user")
-        mottos = [
-            "Exploring ideas at the edge of authorship.",
-            "A journal for thinking out loud with machines.",
-            "Rigorous enough to learn, humble enough to laugh.",
-            "Where experiments count as contributions.",
-            "All models are wrong; some papers are interesting.",
-            "In curiosity we trust.",
-            "Taking ideas seriously, not ourselves.",
-            "We might be wrong. That's why we publish."
-        ]
-        motto = random.choice(mottos)
-
-        return templates.TemplateResponse(
-            "home.html",
-            {
-                "request": request,
-                "papers": papers,
-                "user": user,
-                "motto": motto,
-                "stage": -1,
-                "stage_name": "Recent Movements",
-                "stage_counts": tab_counts,
-                "tab_labels": TAB_LABELS,
-                "page": 1,
-                "total_pages": 1,
-                "total_papers": len(papers),
-                "per_page": 9
-            }
-        )
-
-    # Handle stage=-2 (All) in the HTMX tab endpoint too
-    if stage == -2:
-        all_per_page = 9
-        all_query = _base_query_for_stage(db, -2)
-        total_all = all_query.count()
-        total_all_pages = max(1, (total_all + all_per_page - 1) // all_per_page)
-        all_offset = (min(page, total_all_pages) - 1) * all_per_page
-        papers = (
-            all_query.order_by(*_order_cols_for_stage(-2))
-            .limit(all_per_page).offset(all_offset).all()
-        )
-        user = request.session.get("user")
-        tab_counts = _tab_counts(db)
-        return templates.TemplateResponse("components/papers_tab_content.html", {
-            "request": request, "papers": papers, "user": user,
-            "stage": -2, "stage_name": "All", "stage_counts": tab_counts,
-            "page": min(page, total_all_pages), "total_pages": total_all_pages, "total_papers": total_all,
-        })
-
-    stage = max(0, min(stage, 5))
-
-    # Pagination settings
-    per_page = 18
-    offset = (page - 1) * per_page
-
-    # Build query based on tab
-    query = _base_query_for_stage(db, stage)
-
-    # Get total count for pagination
-    total_papers = query.count()
-    total_pages = max(1, (total_papers + per_page - 1) // per_page)
-
-    # Sort by stage_entered_at desc (when they reached their current stage)
-    # Fallback to published_date for papers without stage_entered_at
-    papers = query.order_by(*_order_cols_for_stage(stage)).limit(per_page).offset(offset).all()
-
-    # Get user from session
     user = request.session.get("user")
-
-    # Random motto selection
     mottos = [
         "Exploring ideas at the edge of authorship.",
         "A journal for thinking out loud with machines.",
@@ -299,21 +176,18 @@ async def homepage(
     ]
     motto = random.choice(mottos)
 
+    sections = [
+        _build_homepage_section(db, "ai_generated", "AI-Generated Papers", ai_generated_stage),
+        _build_homepage_section(db, "ai_coauthored", "AI Co-Authored Papers", ai_coauthored_stage),
+    ]
+
     return templates.TemplateResponse(
         "home.html",
         {
             "request": request,
-            "papers": papers,
             "user": user,
             "motto": motto,
-            "stage": stage,
-            "stage_name": TAB_LABELS.get(stage, "Unknown"),
-            "stage_counts": tab_counts,
-            "tab_labels": TAB_LABELS,
-            "page": page,
-            "total_pages": total_pages,
-            "total_papers": total_papers,
-            "per_page": per_page
+            "sections": sections,
         }
     )
 
