@@ -285,6 +285,16 @@ RULES = [
         "display_group": "endorsements_required",
         "display_order": 14,
     },
+    {
+        "slug": "coauthor_endorsement_bypass_min_badge",
+        "section": "endorsement",
+        "title": "Co-Author Endorsement Bypass (minimum badge)",
+        "description": "Minimum badge a human co-author must hold for an AI Co-Authored paper to skip the endorsement step automatically, once it has cleared the AI screen.",
+        "options_json": ["any", "copper", "bronze", "silver", "gold"],
+        "default_value": "bronze",
+        "is_votable": True,
+        "display_order": 5,
+    },
 
     # ── AI REVIEW section ───────────────────────────────────────────────
     {

@@ -115,6 +115,7 @@ _DEFAULTS = {
     "endorser_min_badge_bronze": "bronze",
     "endorser_min_badge_silver": "bronze",
     "endorser_min_badge_gold": "bronze",
+    "coauthor_endorsement_bypass_min_badge": "bronze",
     "endorsements_required_new": "2",
     "endorsements_required_copper": "1",
     "endorsements_required_bronze": "1",
