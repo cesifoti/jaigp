@@ -20,12 +20,13 @@ from services.stage_transition import stage_transition_service
 
 
 _SCREENING_PROMPT = """\
-You are a quality-control screener for JAIGP (Journal for AI Generated Papers).
+You are a quality-control screener for JAIGP (Journal for AI Generated Papers), \
+which publishes both fully AI-generated work and AI co-authored work.
 Your job is to identify submissions that lack basic academic substance — spam, \
 placeholder text, or content with no scholarly value.
 
 IMPORTANT — do NOT reject based on:
-- The paper being AI-generated (this is expected and desired)
+- The paper's AI involvement, whichever form it takes (fully AI-generated or AI co-authored)
 - Writing style, grammar, or prose quality
 - Topic novelty or perceived importance
 - Short length (a concise paper can still be substantial)
@@ -225,9 +226,14 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
     else:  # pass
         stored_consecutive = 0
 
-    # Build screening record (paper_id stays set only for passing papers)
+    is_coauthored_borderline_kept = (
+        paper.publication_type == "ai_coauthored" and outcome == "borderline"
+    )
+
+    # Build screening record (paper_id stays set for passing papers and for
+    # kept ai_coauthored borderlines, which are not deleted below)
     screening = SubmissionScreening(
-        paper_id=paper_id if outcome == "pass" else None,
+        paper_id=paper_id if (outcome == "pass" or is_coauthored_borderline_kept) else None,
         user_id=user_id,
         title=title,
         submitted_at=submitted_at,
@@ -250,7 +256,19 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
             if paper_obj:
                 paper_obj.status = "published"
             db.commit()
+        if paper.publication_type == "ai_coauthored":
+            paper_obj = db.query(Paper).filter(Paper.id == paper_id).first()
+            paper_obj.coauthor_bypass_eligible = True
+            db.commit()
+            stage_transition_service.advance_to_endorsed_via_coauthorship(paper_id, db)
         await asyncio.to_thread(email_service.send_screening_pass, submitter_email, title, f"/paper/{paper_id}")
+
+    elif is_coauthored_borderline_kept:
+        paper.coauthor_bypass_eligible = False
+        stage_transition_service.advance_to_screened(paper_id, user_id or 0, db)
+        await asyncio.to_thread(
+            email_service.send_coauthor_needs_endorsement, submitter_email, title, f"/paper/{paper_id}"
+        )
 
     else:
         # Delete paper (cascade removes authors, versions, etc.)

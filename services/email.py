@@ -512,6 +512,38 @@ JAIGP Team"""
         html_content = self._email_wrapper(html_body, text_content)
         return self._send_email(to_email, subject, text_content, html_content)
 
+    def send_coauthor_needs_endorsement(self, to_email: str, paper_title: str, paper_url: str) -> bool:
+        """Notify an AI Co-Authored paper's author that it needs one community
+        endorsement from a qualifying co-author to advance to the next stage."""
+        subject = f"Your Paper Needs One Endorsement to Advance: {paper_title}"
+
+        text_content = f"""Thanks for your submission!
+
+Your paper is now live on JAIGP at Stage 1.
+
+Paper: {paper_title}
+
+To move forward in the review pipeline, your submission needs one community endorsement from a qualifying co-author on the paper.
+
+View your paper: https://jaigp.org{paper_url}
+
+Best regards,
+JAIGP Team"""
+
+        html_body = f"""
+            <h2 style="color: #1e293b; margin-top: 0;">Your Paper Needs One Endorsement</h2>
+            <p>Thanks for your submission! Your paper is now live on JAIGP.</p>
+            <div class="highlight">
+                <strong>Paper:</strong><br>{paper_title}
+            </div>
+            <p>To move forward in the review pipeline, your submission needs one community endorsement from a qualifying co-author on the paper.</p>
+            <p style="text-align: center; margin: 30px 0;">
+                <a href="https://jaigp.org{paper_url}" class="button">View Your Paper</a>
+            </p>"""
+
+        html_content = self._email_wrapper(html_body, text_content)
+        return self._send_email(to_email, subject, text_content, html_content)
+
     def send_revision_scored(self, to_email: str, paper_title: str, paper_id: int, outcome: str, attempts_remaining: int = 0) -> bool:
         """Notify author that background scoring of their revision has finished.
 
