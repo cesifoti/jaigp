@@ -578,7 +578,7 @@ git commit -m "feat: show publication type and revision history on the paper det
 
 **Interfaces:**
 - Consumes: `Paper.publication_type` (Task 2).
-- Produces: `_tab_counts(db: Session, publication_type: str = None) -> dict[int, int]`; `_base_query_for_stage(db: Session, stage: int, publication_type: str = None) -> Query`; `_order_cols_for_stage(stage: int) -> tuple`. `GET /papers-tab` and `GET /` both gain an optional `publication_type: str = Query(None)` parameter. Task 10's templates call `/papers-tab` with `&publication_type=...` using this exact param name.
+- Produces: `_tab_counts(db: Session, publication_type: str = None) -> dict[int, int]`; `_base_query_for_stage(db: Session, stage: int, publication_type: str = None) -> Query`; `_order_cols_for_stage(stage: int) -> tuple`. `GET /papers-tab` gains an optional `publication_type: str = Query(None)` parameter (`homepage()` does not — see Step 5's note; the root `/` route always renders both categories, so it has no use for a single `publication_type` filter). Task 10's templates call `/papers-tab` with `&publication_type=...` using this exact param name.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -628,9 +628,9 @@ Reproduces today's inline tab-counts block (the `tab_counts[0] = ...` plus the `
 
 In `homepage()` and `papers_tab()`, replace each of the three copy-pasted tab-counts blocks with `_tab_counts(db)` (no behavior change — `publication_type` stays `None` at every existing call site in this step). Replace the per-stage base-query construction with `_base_query_for_stage(db, stage)` + `_order_cols_for_stage(stage)` wherever it's safe to do so without changing today's pagination/`-1`"Recent Movements" special-case logic (leave `stage == -1` as-is; it has no `publication_type`-filterable equivalent needed by this plan since the homepage's per-category sections don't include a "Recent" tab — see Task 10).
 
-- [ ] **Step 5: Add the `publication_type` query parameter**
+- [ ] **Step 5: Add the `publication_type` query parameter to `papers_tab()` only**
 
-Add `publication_type: str = Query(None)` to both `homepage()` and `papers_tab()`'s signatures. Thread it into every call to the three helpers from Step 3 for these two routes only (`papers_tab_recent` keeps its current signature — Task 10 does not add a per-category "Recent" tab). Pass `publication_type` into both routes' template context dicts so Task 10's templates can echo it back into pagination links.
+Add `publication_type: str = Query(None)` to `papers_tab()`'s signature only (`papers_tab_recent` keeps its current signature — Task 10 does not add a per-category "Recent" tab). Thread it into every call to the three helpers from Step 3 inside `papers_tab()`. Pass `publication_type` into its template context so Task 10's `papers_tab_content.html` can echo it back into pagination links. Do **not** add a `publication_type` parameter to `homepage()` — Task 10 replaces its single-pipeline rendering with two always-both-categories sections (see Task 10 Step 5), so the root route never needs to filter by a single type; `_tab_counts`/`_base_query_for_stage` are called twice from `homepage()` instead (once per category, each with its own hardcoded `publication_type` argument), not driven by a query parameter.
 
 - [ ] **Step 6: Run tests to verify they pass**
 
@@ -653,6 +653,7 @@ git commit -m "feat: add publication_type filtering to homepage pipeline queries
 - Modify: `templates/components/papers_tab_content.html`
 - Modify: `templates/components/paper_card.html`
 - Modify: `templates/home.html`
+- Modify: `routes/home.py`
 
 **Interfaces:**
 - Consumes: `publication_type` query param and template context (Task 9); `/papers-tab` route (Task 9).
@@ -700,21 +701,26 @@ Remove the block at lines 138-215 (the `<h2>Pipeline</h2>` section through the c
   {% set tabs_group_id = 'pipeline-tabs-' + type %}
   {% set content_target_id = 'papers-content-' + type %}
   {% set publication_type = type %}
-  <!-- heading: section.title, "New" badge when type == 'ai_coauthored', one explanation
-       paragraph (copy from the spec's per-category descriptions already drafted in the
-       mockup iterations), a "Submit a ... Paper" button, and a "View all →" link to
-       /?publication_type={{ type }} -->
-  {% include 'components/pipeline_tabs.html' %}
-  <div id="{{ content_target_id }}">
-    {% include 'components/papers_tab_content.html' %}
+  <div id="{{ type }}" class="scroll-mt-20">
+    <!-- heading: section.title, "New" badge when type == 'ai_coauthored', one explanation
+         paragraph (copy from the spec's per-category descriptions already drafted in the
+         mockup iterations), a "Submit a ... Paper" button, and a "View all →" link to
+         /?{{ type }}_stage=-2#{{ type }} (sets this section's own stage filter to "All"
+         and scrolls to it — there is no cross-category filtered view; each section already
+         shows its own full stage breakdown via its own tab bar, so "View all" never needs
+         to leave the homepage) -->
+    {% include 'components/pipeline_tabs.html' %}
+    <div id="{{ content_target_id }}">
+      {% include 'components/papers_tab_content.html' %}
+    </div>
   </div>
 {% endfor %}
 ```
-`papers_tab_content.html` (Step 3) already reads `stage`/`stage_counts`/`papers`/`page`/`total_pages`/`total_papers`/`publication_type`/`content_target_id` from context, which the `{% set %}` lines above populate per iteration.
+`papers_tab_content.html` (Step 3) already reads `stage`/`stage_counts`/`papers`/`page`/`total_pages`/`total_papers`/`publication_type`/`content_target_id` from context, which the `{% set %}` lines above populate per iteration. The `id="{{ type }}"` wrapper (i.e. `id="ai_generated"` / `id="ai_coauthored"`) is also what Task 11's hero anchor pills (`href="#ai_generated"` / `href="#ai_coauthored"`) and the "View all" links above jump to; `scroll-mt-20` keeps the sticky nav from covering the heading when the browser jumps there.
 
 - [ ] **Step 7: Manually verify in a browser**
 
-On dev: load `/`, confirm two independent sections render with correct per-category counts, click a stage tab in one section and confirm only that section's content swaps (the other section's tabs/content must not reset), resize to mobile width and confirm the tab row still scrolls horizontally without breaking layout, and confirm `View all →` navigates to a correctly pre-filtered `/?publication_type=...` URL.
+On dev: load `/`, confirm two independent sections render with correct per-category counts, click a stage tab in one section and confirm only that section's content swaps (the other section's tabs/content must not reset), resize to mobile width and confirm the tab row still scrolls horizontally without breaking layout, and confirm `View all →` scrolls to its own section with that section's stage filter reset to "All".
 
 - [ ] **Step 8: Commit**
 
@@ -747,7 +753,7 @@ Replace the `Submit`/`Browse`/`Prompt` row (lines 20-30) with exactly two button
 
 - [ ] **Step 4: Add the category-anchor divider below the CTAs**
 
-Below the two buttons, add a thin `<div style="background:linear-gradient(90deg,#2563eb,#10b981)" class="h-px w-40 mx-auto my-4"></div>` followed by two small pill links to `#ai-generated`/`#ai-coauthored` (the two section ids from Task 10), matching the mockup iterated with Cesar this session.
+Below the two buttons, add a thin `<div style="background:linear-gradient(90deg,#2563eb,#10b981)" class="h-px w-40 mx-auto my-4"></div>` followed by two small pill links to `#ai_generated`/`#ai_coauthored` (the two section ids from Task 10 Step 6 — note the underscore, matching `publication_type`'s own values, not a hyphen), matching the mockup iterated with Cesar this session.
 
 - [ ] **Step 5: Add the one-time fade-up entrance**
 
