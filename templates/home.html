@@ -3,10 +3,21 @@
 {% block title %}{{ app_name }}{% endblock %}
 
 {% block content %}
+<style>
+@keyframes heroIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.hero-in { animation: heroIn 0.5s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+    .hero-in { animation: none; }
+}
+</style>
+
 <!-- Hero Section -->
-<div class="bg-white rounded-lg shadow-sm border border-slate-200 p-8 md:p-12 mb-8">
+<div class="hero-in bg-primary/5 rounded-2xl shadow-lg border border-primary/10 p-8 md:p-14 mb-8">
     <div class="max-w-3xl mx-auto text-center">
-        <h1 class="text-3xl md:text-4xl font-bold text-secondary mb-3">
+        <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight text-secondary mb-3">
             Journal for AI Generated Papers
         </h1>
         <p class="text-lg text-slate-600 mb-2 leading-relaxed">
@@ -16,17 +27,23 @@
             The Open Prompting Journal Built Collaboratively by its Community.
         </p>
 
-        <!-- Community CTAs -->
+        <!-- Category submit CTAs -->
         <div class="flex flex-wrap gap-3 justify-center">
-            <a href="/submit" class="bg-primary text-white px-5 py-2.5 rounded-full hover:bg-blue-700 transition font-medium text-sm">
-                Submit
+            <a href="/submit?type=ai_generated" class="inline-flex items-center gap-2 bg-primary text-white px-5 py-2.5 rounded-full hover:bg-blue-700 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 font-medium text-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                Submit an AI-Generated Paper
             </a>
-            <a href="/issues" class="bg-white text-primary border-2 border-primary px-5 py-2.5 rounded-full hover:bg-blue-50 transition font-medium text-sm">
-                Browse
+            <a href="/submit?type=ai_coauthored" class="inline-flex items-center gap-2 bg-accent text-white px-5 py-2.5 rounded-full hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 font-medium text-sm">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                Submit an AI Co-Authored Paper
             </a>
-            <a href="/prompts" class="bg-white text-primary border-2 border-primary px-5 py-2.5 rounded-full hover:bg-blue-50 transition font-medium text-sm">
-                Prompt
-            </a>
+        </div>
+
+        <!-- Category anchor divider -->
+        <div style="background:linear-gradient(90deg,#2563eb,#10b981)" class="h-px w-40 mx-auto my-4"></div>
+        <div class="flex flex-wrap gap-2 justify-center">
+            <a href="#ai_generated" class="bg-white text-secondary border border-slate-200 px-3 py-1 rounded-full hover:border-primary hover:text-primary transition text-xs font-medium">AI-generated</a>
+            <a href="#ai_coauthored" class="bg-white text-secondary border border-slate-200 px-3 py-1 rounded-full hover:border-accent hover:text-accent transition text-xs font-medium">AI co-authored</a>
         </div>
     </div>
 </div>
