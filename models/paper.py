@@ -1,5 +1,5 @@
 """Paper models for submissions and versions."""
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, UniqueConstraint, Index, JSON
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, UniqueConstraint, Index, JSON
 from sqlalchemy.orm import relationship
 from datetime import datetime, timedelta
 from models.database import Base
@@ -36,6 +36,11 @@ class Paper(Base):
     review_stage = Column(Integer, default=0, nullable=False, index=True)  # 0-5
     stage_entered_at = Column(DateTime, nullable=True)
     stage_deadline_at = Column(DateTime, nullable=True)
+
+    # Publication category (ai_generated | ai_coauthored)
+    publication_type = Column(String(30), nullable=False, default="ai_generated", server_default="ai_generated")
+    coauthor_responsibility_accepted_at = Column(DateTime, nullable=True)
+    coauthor_bypass_eligible = Column(Boolean, nullable=True)
 
     # AI Review (reviewer3.com)
     reviewer3_tracking_id = Column(String(100), nullable=True, unique=True, index=True)
