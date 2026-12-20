@@ -1,4 +1,5 @@
 """Human peer review routes for Stage 3 -> 4 transition."""
+import asyncio
 from fastapi import APIRouter, Request, Depends, HTTPException, Form
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -179,7 +180,8 @@ async def submit_review(
     if paper:
         for author in paper.human_authors:
             if author.user and author.user.email:
-                email_service.send_review_received(
+                await asyncio.to_thread(
+                    email_service.send_review_received,
                     to_email=author.user.email,
                     paper_title=paper.title,
                     reviewer_name=review.reviewer_name,

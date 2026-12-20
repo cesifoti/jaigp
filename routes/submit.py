@@ -1,4 +1,5 @@
 """Paper submission routes."""
+import asyncio
 from fastapi import APIRouter, BackgroundTasks, Request, Depends, HTTPException, Form, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -395,7 +396,7 @@ async def submit_paper(
 
     # Send verification email
     verification_url = f"{config.BASE_URL}/submit/verify/{verification_token}"
-    email_service.send_verification_email(submitter_email, verification_url, title)
+    await asyncio.to_thread(email_service.send_verification_email, submitter_email, verification_url, title)
 
     # Redirect to verification pending page
     return RedirectResponse(url=f"/submit/verification-sent?email={submitter_email}", status_code=303)
@@ -506,7 +507,7 @@ async def resend_verification(
     db.commit()
 
     verification_url = f"{config.BASE_URL}/submit/verify/{new_token}"
-    email_service.send_verification_email(paper.submitter_email, verification_url, paper.title)
+    await asyncio.to_thread(email_service.send_verification_email, paper.submitter_email, verification_url, paper.title)
 
     return HTMLResponse(
         '<span class="ml-2 inline-flex items-center px-3 py-1 rounded-full text-xs font-medium '

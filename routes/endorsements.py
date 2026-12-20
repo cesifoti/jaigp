@@ -1,4 +1,5 @@
 """Endorsement routes for paper endorsement system (Stage 1 -> 2)."""
+import asyncio
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -109,7 +110,8 @@ async def endorse_paper(
     if advanced:
         for author in paper.human_authors:
             if author.user and author.user.email:
-                email_service.send_endorsement_notification(
+                await asyncio.to_thread(
+                    email_service.send_endorsement_notification,
                     to_email=author.user.email,
                     paper_title=paper.title,
                     endorser_name=user.name,

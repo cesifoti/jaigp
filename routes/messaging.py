@@ -1,4 +1,5 @@
 """Direct messaging routes."""
+import asyncio
 from fastapi import APIRouter, Request, Depends, HTTPException, Form
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -167,7 +168,8 @@ async def send_message(
         try:
             from services.email import EmailService
             email_service = EmailService()
-            email_service.send_new_message_notification(
+            await asyncio.to_thread(
+                email_service.send_new_message_notification,
                 to_email=recipient.email,
                 sender_name=user["name"],
                 message_preview=content,

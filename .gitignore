@@ -86,6 +86,7 @@ data/papers/**/*.png
 # Keep directory structure but ignore contents
 data/papers/**/*.html
 data/papers/**/*.md
+data/papers/**/*.zip
 
 # Test files
 /tmp/

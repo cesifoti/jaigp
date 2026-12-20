@@ -250,7 +250,7 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
             if paper_obj:
                 paper_obj.status = "published"
             db.commit()
-        email_service.send_screening_pass(submitter_email, title, f"/paper/{paper_id}")
+        await asyncio.to_thread(email_service.send_screening_pass, submitter_email, title, f"/paper/{paper_id}")
 
     else:
         # Delete paper (cascade removes authors, versions, etc.)
@@ -264,16 +264,16 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
 
         if outcome == "borderline":
             if triggered_strike:
-                email_service.send_borderline_strike(
-                    submitter_email, title, cooldown_until
+                await asyncio.to_thread(
+                    email_service.send_borderline_strike, submitter_email, title, cooldown_until
                 )
             else:
-                email_service.send_borderline_rejection(
-                    submitter_email, title, stored_consecutive
+                await asyncio.to_thread(
+                    email_service.send_borderline_rejection, submitter_email, title, stored_consecutive
                 )
         else:  # hard reject
-            email_service.send_hard_rejection(
-                submitter_email, title, concern, cooldown_until
+            await asyncio.to_thread(
+                email_service.send_hard_rejection, submitter_email, title, concern, cooldown_until
             )
 
 

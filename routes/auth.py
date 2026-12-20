@@ -1,4 +1,5 @@
 """Authentication routes for ORCID OAuth."""
+import asyncio
 from fastapi import APIRouter, Request, Depends, HTTPException, Form
 from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -159,13 +160,16 @@ async def callback(
     if should_update_badge:
         _reevaluate_after_badge_change(user.id, db)
 
-    # Store user in session
+    # Store user in session. Rotate the session ID now that privilege has
+    # changed (anonymous -> authenticated) so a pre-login cookie can't be
+    # fixated into a post-login session.
     request.session["user"] = {
         "id": user.id,
         "orcid_id": user.orcid_id,
         "name": user.name,
         "email": user.email
     }
+    request.session["_rotate_session"] = True
 
     # If user hasn't accepted terms, redirect to acceptance page
     if not user.terms_accepted_at:
@@ -462,7 +466,7 @@ async def add_email(
             token = make_email_verify_token(result.id)
             verify_url = f"{config.BASE_URL}/auth/profile/email/verify/{token}"
             try:
-                email_service.send_email_verification(result.email, verify_url)
+                await asyncio.to_thread(email_service.send_email_verification, result.email, verify_url)
             except Exception as e:
                 print(f"Error sending email verification to {result.email}: {e}")
             return RedirectResponse(url="/auth/profile/edit?sent=1", status_code=303)
@@ -563,7 +567,7 @@ async def resend_email_verification(email_id: int, request: Request, db: Session
         token = make_email_verify_token(ue.id)
         verify_url = f"{config.BASE_URL}/auth/profile/email/verify/{token}"
         try:
-            email_service.send_email_verification(ue.email, verify_url)
+            await asyncio.to_thread(email_service.send_email_verification, ue.email, verify_url)
         except Exception as e:
             print(f"Error resending email verification to {ue.email}: {e}")
     return RedirectResponse(url="/auth/profile/edit?sent=1", status_code=303)

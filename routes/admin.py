@@ -1,4 +1,5 @@
 """Admin console routes."""
+import asyncio
 from fastapi import APIRouter, Request, Depends, HTTPException, Form, Query
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, desc, distinct
@@ -479,7 +480,8 @@ async def assign_reviewer(
 
     # Send invitation email
     invitation_url = f"{config.BASE_URL}/review/{token}"
-    email_service.send_review_invitation(
+    await asyncio.to_thread(
+        email_service.send_review_invitation,
         to_email=reviewer_email,
         reviewer_name=reviewer_name,
         paper_title=paper.title,
@@ -523,7 +525,8 @@ async def make_editorial_decision(
     # Notify paper authors
     for author in paper.human_authors:
         if author.user and author.user.email:
-            email_service.send_editorial_decision(
+            await asyncio.to_thread(
+                email_service.send_editorial_decision,
                 to_email=author.user.email,
                 paper_title=paper.title,
                 decision=decision,
@@ -632,7 +635,8 @@ async def approve_extension(
         if paper:
             for author in paper.human_authors:
                 if author.user and author.user.email:
-                    email_service.send_extension_decision(
+                    await asyncio.to_thread(
+                        email_service.send_extension_decision,
                         to_email=author.user.email,
                         paper_title=paper.title,
                         approved=True,
@@ -666,7 +670,8 @@ async def deny_extension(
         if paper:
             for author in paper.human_authors:
                 if author.user and author.user.email:
-                    email_service.send_extension_decision(
+                    await asyncio.to_thread(
+                        email_service.send_extension_decision,
                         to_email=author.user.email,
                         paper_title=paper.title,
                         approved=False,
@@ -703,7 +708,8 @@ async def nudge_verification(
         db.commit()
 
     verification_url = f"{config.BASE_URL}/submit/verify/{paper.verification_token}"
-    email_service.send_nudge_verification(
+    await asyncio.to_thread(
+        email_service.send_nudge_verification,
         to_email=paper.submitter_email,
         paper_title=paper.title,
         verification_url=verification_url,

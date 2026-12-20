@@ -140,11 +140,19 @@ class RedisSessionMiddleware:
 
                     headers.append("Set-Cookie", cookie_value.rstrip("; "))
                 else:
-                    # Save session data
-                    backend.set(scope["session"])
+                    # A route can request a fresh session ID (e.g. on login) by
+                    # setting this marker — prevents session fixation: an ID an
+                    # attacker planted pre-login stays unprivileged post-login.
+                    if scope["session"].pop("_rotate_session", False):
+                        backend.delete()
+                        cookie_session_id = secrets.token_urlsafe(32)
+                        RedisSessionBackend(cookie_session_id).set(scope["session"])
+                    else:
+                        backend.set(scope["session"])
+                        cookie_session_id = session_id
 
                     # Set session cookie
-                    cookie_value = f"{self.session_cookie}={session_id}; "
+                    cookie_value = f"{self.session_cookie}={cookie_session_id}; "
                     cookie_value += f"Max-Age={self.max_age}; "
                     cookie_value += f"Path=/; "
                     cookie_value += f"SameSite={self.same_site}; "
