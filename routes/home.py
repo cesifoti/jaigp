@@ -122,11 +122,11 @@ def _tab_counts(db: Session, publication_type: str = None) -> dict:
 def _build_homepage_section(db: Session, publication_type: str, title: str, stage: int) -> dict:
     """Build one category's section dict for the homepage (page 1 of a given stage tab).
 
-    per_page must match /papers-tab's own page size for the same stage, so that
-    total_pages doesn't jump between this initial SSR render and the first
-    HTMX pagination click on the same tab.
+    per_page is a flat 18, matching /papers-tab's own hardcoded page size for
+    every stage, so total_pages doesn't jump between this initial SSR render
+    and the first HTMX pagination click on the same tab.
     """
-    per_page = 9 if stage == -2 else 18
+    per_page = 18
     tab_counts = _tab_counts(db, publication_type)
     query = _base_query_for_stage(db, stage, publication_type)
     order_cols = _order_cols_for_stage(stage)
