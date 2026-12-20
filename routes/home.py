@@ -46,6 +46,79 @@ TAB_TO_STAGES = {
     5: [],  # future
 }
 
+def _order_cols_for_stage(stage: int) -> tuple:
+    """Order-by columns for a given tab's base query.
+
+    "Most viewed" (-3) ranks by view count; "All" (-2) ranks by how far a
+    paper has advanced, then recency; every other tab (0-5, and empty
+    future tabs) ranks purely by recency.
+    """
+    if stage == -3:
+        return (Paper.view_count.desc(), Paper.published_date.desc())
+    if stage == -2:
+        return (
+            Paper.review_stage.desc(),
+            Paper.stage_entered_at.desc().nulls_last(),
+            Paper.published_date.desc(),
+        )
+    return (Paper.stage_entered_at.desc().nulls_last(), Paper.published_date.desc())
+
+
+def _base_query_for_stage(db: Session, stage: int, publication_type: str = None):
+    """Base (unordered, unpaginated) query of papers visible in a given tab."""
+    if stage == -3:
+        query = db.query(Paper).filter(Paper.status == "published")
+    elif stage == -2:
+        query = db.query(Paper).filter(Paper.status.in_(["published", "ai_screen_rejected"]))
+    elif stage == 0:
+        query = db.query(Paper).filter(
+            Paper.status == "ai_screen_rejected",
+            Paper.review_stage == 0,
+        )
+    else:
+        review_stages = TAB_TO_STAGES.get(stage, [])
+        if review_stages:
+            query = db.query(Paper).filter(
+                Paper.status == "published",
+                Paper.review_stage.in_(review_stages),
+            )
+        else:
+            # Empty future tab
+            query = db.query(Paper).filter(Paper.id < 0)
+
+    if publication_type is not None:
+        query = query.filter(Paper.publication_type == publication_type)
+    return query
+
+
+def _tab_counts(db: Session, publication_type: str = None) -> dict:
+    """Per-tab paper counts, used to render tab badges."""
+    tab_counts = {}
+
+    screened_out = db.query(func.count(Paper.id)).filter(
+        Paper.status == "ai_screen_rejected",
+        Paper.review_stage == 0,
+    )
+    if publication_type is not None:
+        screened_out = screened_out.filter(Paper.publication_type == publication_type)
+    tab_counts[0] = screened_out.scalar()
+
+    for tab in range(1, 6):
+        review_stages = TAB_TO_STAGES[tab]
+        if review_stages:
+            q = db.query(func.count(Paper.id)).filter(
+                Paper.status == "published",
+                Paper.review_stage.in_(review_stages),
+            )
+            if publication_type is not None:
+                q = q.filter(Paper.publication_type == publication_type)
+            tab_counts[tab] = q.scalar()
+        else:
+            tab_counts[tab] = 0
+
+    return tab_counts
+
+
 @router.get("/", response_class=HTMLResponse)
 async def homepage(
     request: Request,
@@ -67,20 +140,7 @@ async def homepage(
         stage = 1
 
     # Compute tab counts first (needed for default tab)
-    tab_counts = {}
-    tab_counts[0] = db.query(func.count(Paper.id)).filter(
-        Paper.status == "ai_screen_rejected",
-        Paper.review_stage == 0,
-    ).scalar()
-    for tab in range(1, 6):
-        review_stages = TAB_TO_STAGES[tab]
-        if review_stages:
-            tab_counts[tab] = db.query(func.count(Paper.id)).filter(
-                Paper.status == "published",
-                Paper.review_stage.in_(review_stages),
-            ).scalar()
-        else:
-            tab_counts[tab] = 0
+    tab_counts = _tab_counts(db)
 
     # Default to "Most Viewed" tab
     if stage is None:
@@ -89,21 +149,12 @@ async def homepage(
     # Handle "All" (stage=-2) and "Most viewed" (stage=-3) tabs
     if stage in (-2, -3):
         all_per_page = 9
-        all_query = db.query(Paper).filter(Paper.status.in_(["published", "ai_screen_rejected"]))
-        if stage == -3:
-            all_query = db.query(Paper).filter(Paper.status == "published")
+        all_query = _base_query_for_stage(db, stage)
         total_all = all_query.count()
         total_all_pages = max(1, (total_all + all_per_page - 1) // all_per_page)
         all_offset = (min(page, total_all_pages) - 1) * all_per_page
 
-        if stage == -3:
-            order_cols = (Paper.view_count.desc(), Paper.published_date.desc())
-        else:
-            order_cols = (
-                Paper.review_stage.desc(),
-                Paper.stage_entered_at.desc().nulls_last(),
-                Paper.published_date.desc(),
-            )
+        order_cols = _order_cols_for_stage(stage)
         papers = (
             all_query.order_by(*order_cols)
             .limit(all_per_page)
@@ -196,22 +247,16 @@ async def homepage(
     # Handle stage=-2 (All) in the HTMX tab endpoint too
     if stage == -2:
         all_per_page = 9
-        all_query = db.query(Paper).filter(Paper.status.in_(["published", "ai_screen_rejected"]))
+        all_query = _base_query_for_stage(db, -2)
         total_all = all_query.count()
         total_all_pages = max(1, (total_all + all_per_page - 1) // all_per_page)
         all_offset = (min(page, total_all_pages) - 1) * all_per_page
         papers = (
-            all_query.order_by(Paper.review_stage.desc(), Paper.stage_entered_at.desc().nulls_last(), Paper.published_date.desc())
+            all_query.order_by(*_order_cols_for_stage(-2))
             .limit(all_per_page).offset(all_offset).all()
         )
         user = request.session.get("user")
-        tab_counts = {}
-        tab_counts[0] = db.query(func.count(Paper.id)).filter(
-            Paper.status == "ai_screen_rejected", Paper.review_stage == 0).scalar()
-        for tab in range(1, 6):
-            rs = TAB_TO_STAGES[tab]
-            tab_counts[tab] = db.query(func.count(Paper.id)).filter(
-                Paper.status == "published", Paper.review_stage.in_(rs)).scalar() if rs else 0
+        tab_counts = _tab_counts(db)
         return templates.TemplateResponse("components/papers_tab_content.html", {
             "request": request, "papers": papers, "user": user,
             "stage": -2, "stage_name": "All", "stage_counts": tab_counts,
@@ -225,20 +270,7 @@ async def homepage(
     offset = (page - 1) * per_page
 
     # Build query based on tab
-    review_stages = TAB_TO_STAGES.get(stage, [])
-    if stage == 0:
-        query = db.query(Paper).filter(
-            Paper.status == "ai_screen_rejected",
-            Paper.review_stage == 0,
-        )
-    elif review_stages:
-        query = db.query(Paper).filter(
-            Paper.status == "published",
-            Paper.review_stage.in_(review_stages),
-        )
-    else:
-        # Empty future tab
-        query = db.query(Paper).filter(Paper.id < 0)
+    query = _base_query_for_stage(db, stage)
 
     # Get total count for pagination
     total_papers = query.count()
@@ -246,10 +278,7 @@ async def homepage(
 
     # Sort by stage_entered_at desc (when they reached their current stage)
     # Fallback to published_date for papers without stage_entered_at
-    papers = query.order_by(
-        Paper.stage_entered_at.desc().nulls_last(),
-        Paper.published_date.desc(),
-    ).limit(per_page).offset(offset).all()
+    papers = query.order_by(*_order_cols_for_stage(stage)).limit(per_page).offset(offset).all()
 
     # Get user from session
     user = request.session.get("user")
@@ -294,35 +323,14 @@ async def papers_tab(
     db: Session = Depends(get_db),
     stage: int = Query(1, ge=-3, le=5),
     page: int = Query(1, ge=1),
+    publication_type: str = Query(None),
 ):
     """HTMX endpoint: returns just the papers content (banner + grid + pagination) for a tab."""
     per_page = 18
     offset = (page - 1) * per_page
 
-    review_stages = TAB_TO_STAGES.get(stage, [])
-    if stage == -3:
-        # "Most viewed" — published papers by estimated unique readers
-        query = db.query(Paper).filter(Paper.status == "published")
-        order_cols = (Paper.view_count.desc(), Paper.published_date.desc())
-    elif stage == -2:
-        # "All" — every visible paper, most-advanced first, then newest first.
-        # Mirrors the stage=-2 block in the "/" route so the HTMX tab matches
-        # the initial server render.
-        query = db.query(Paper).filter(Paper.status.in_(["published", "ai_screen_rejected"]))
-        order_cols = (
-            Paper.review_stage.desc(),
-            Paper.stage_entered_at.desc().nulls_last(),
-            Paper.published_date.desc(),
-        )
-    elif stage == 0:
-        query = db.query(Paper).filter(Paper.status == "ai_screen_rejected", Paper.review_stage == 0)
-        order_cols = (Paper.stage_entered_at.desc().nulls_last(), Paper.published_date.desc())
-    elif review_stages:
-        query = db.query(Paper).filter(Paper.status == "published", Paper.review_stage.in_(review_stages))
-        order_cols = (Paper.stage_entered_at.desc().nulls_last(), Paper.published_date.desc())
-    else:
-        query = db.query(Paper).filter(Paper.id < 0)
-        order_cols = (Paper.stage_entered_at.desc().nulls_last(), Paper.published_date.desc())
+    query = _base_query_for_stage(db, stage, publication_type)
+    order_cols = _order_cols_for_stage(stage)
 
     total_papers = query.count()
     total_pages = max(1, (total_papers + per_page - 1) // per_page)
@@ -332,13 +340,7 @@ async def papers_tab(
     user = request.session.get("user")
 
     # Compute tab counts for updating the active tab styling
-    tab_counts = {}
-    tab_counts[0] = db.query(func.count(Paper.id)).filter(
-        Paper.status == "ai_screen_rejected", Paper.review_stage == 0).scalar()
-    for tab in range(1, 6):
-        rs = TAB_TO_STAGES[tab]
-        tab_counts[tab] = db.query(func.count(Paper.id)).filter(
-            Paper.status == "published", Paper.review_stage.in_(rs)).scalar() if rs else 0
+    tab_counts = _tab_counts(db, publication_type)
 
     return templates.TemplateResponse(
         "components/papers_tab_content.html",
@@ -352,6 +354,7 @@ async def papers_tab(
             "page": page,
             "total_pages": total_pages,
             "total_papers": total_papers,
+            "publication_type": publication_type,
         }
     )
 
