@@ -38,13 +38,17 @@ templates.env = register_filters(templates.env)
 DAILY_SUBMISSION_LIMIT_FALLBACK = 3  # used only if the governance rule is missing
 
 
-def _submissions_last_24h(user_id: int, db: Session) -> int:
+def _submissions_last_24h(user_id: int, db: Session, publication_type: str) -> int:
     """Papers this user authored that were submitted in the last rolling 24 hours."""
     since = datetime.utcnow() - timedelta(hours=24)
     return (
         db.query(Paper.id)
         .join(PaperHumanAuthor, PaperHumanAuthor.paper_id == Paper.id)
-        .filter(PaperHumanAuthor.user_id == user_id, Paper.submission_date >= since)
+        .filter(
+            PaperHumanAuthor.user_id == user_id,
+            Paper.submission_date >= since,
+            Paper.publication_type == publication_type,
+        )
         .distinct()
         .count()
     )
@@ -159,6 +163,8 @@ async def submit_paper(
     ai_authors: str = Form(None),  # JSON string
     fields: str = Form(None),  # JSON string
     categories: str = Form(None),  # JSON string
+    publication_type: str = Form("ai_generated"),
+    coauthor_responsibility_accepted: bool = Form(False),
 ):
     """Submit new paper."""
     user_data = require_auth(request)
@@ -198,7 +204,7 @@ async def submit_paper(
 
     # Daily cap — bounds how much AI screening/conversion cost one ORCID can trigger
     daily_limit = get_rule_value_int("daily_submission_limit", db) or DAILY_SUBMISSION_LIMIT_FALLBACK
-    recent_count = _submissions_last_24h(user.id, db)
+    recent_count = _submissions_last_24h(user.id, db, publication_type)
     if recent_count >= daily_limit:
         raise HTTPException(
             status_code=429,
@@ -260,6 +266,14 @@ async def submit_paper(
     if len(human_authors_data) < 1:
         raise HTTPException(status_code=400, detail="Please add at least one human author (prompter)")
 
+    if publication_type not in ("ai_generated", "ai_coauthored"):
+        raise HTTPException(status_code=400, detail="Invalid publication type")
+    if publication_type == "ai_coauthored" and not coauthor_responsibility_accepted:
+        raise HTTPException(
+            status_code=400,
+            detail="You must accept the co-author responsibility statement to submit an AI Co-Authored paper",
+        )
+
     # Generate verification token
     verification_token = secrets.token_urlsafe(32)
 
@@ -272,7 +286,9 @@ async def submit_paper(
         published_date=datetime.utcnow(),
         status="pending_verification",
         submitter_email=submitter_email,
-        verification_token=verification_token
+        verification_token=verification_token,
+        publication_type=publication_type,
+        coauthor_responsibility_accepted_at=datetime.utcnow() if publication_type == "ai_coauthored" else None,
     )
     db.add(paper)
     db.flush()  # Get paper ID
