@@ -102,14 +102,64 @@ class StageTransitionService:
             db=db,
         )
 
-        # Authors we can't reach by email get an in-app "ready for AI review"
-        # nudge so they don't silently stall at this stage. Best-effort.
+        self._notify_unreachable_authors(paper_id, db)
+
+        return True
+
+    def _notify_unreachable_authors(self, paper_id: int, db: Session) -> None:
+        """Authors we can't reach by email get an in-app "ready for AI review"
+        nudge so they don't silently stall at this stage. Best-effort."""
         try:
             from services.notification import notify_unreachable_authors_ready
             if notify_unreachable_authors_ready(paper_id, db):
                 db.commit()
         except Exception as e:
             print(f"Error creating ai_review_ready notifications for paper {paper_id}: {e}")
+
+    def _qualifying_coauthor_id(self, paper_id: int, db: Session):
+        """Return a user_id of a human co-author who currently meets the
+        governed bypass badge threshold, else None."""
+        from models.user import User
+        from models.paper import PaperHumanAuthor
+        min_badge = get_rule_value("coauthor_endorsement_bypass_min_badge", db)
+        allowed_badges = badges_at_or_above(min_badge)
+        author = db.query(PaperHumanAuthor).join(
+            User, User.id == PaperHumanAuthor.user_id
+        ).filter(
+            PaperHumanAuthor.paper_id == paper_id,
+            User.badge.in_(allowed_badges),
+        ).first()
+        return author.user_id if author else None
+
+    def advance_to_endorsed_via_coauthorship(self, paper_id: int, db: Session) -> bool:
+        """Advance paper from Stage 1 to Stage 2 via the co-author endorsement
+        bypass, for ai_coauthored papers that screening marked eligible.
+
+        Requires a human co-author whose current badge meets the governed
+        `coauthor_endorsement_bypass_min_badge` threshold.
+        """
+        paper = db.query(Paper).filter(Paper.id == paper_id).first()
+        if not paper or paper.review_stage != 1:
+            return False
+        if paper.publication_type != "ai_coauthored":
+            return False
+        if paper.coauthor_bypass_eligible is not True:
+            return False
+
+        qualifying_id = self._qualifying_coauthor_id(paper_id, db)
+        if not qualifying_id:
+            return False
+
+        self._record_transition(
+            paper=paper,
+            from_stage=1,
+            to_stage=2,
+            triggered_by_user_id=qualifying_id,
+            trigger_type="coauthor_endorsement",
+            db=db,
+        )
+
+        self._notify_unreachable_authors(paper_id, db)
 
         return True
 
@@ -156,6 +206,10 @@ class StageTransitionService:
             endorser_id = self._qualifying_endorser_id(paper.id, db)
             if endorser_id and self.advance_to_endorsed(paper.id, endorser_id, db):
                 advanced.append(paper.id)
+                continue
+            if paper.publication_type == "ai_coauthored":
+                if self.advance_to_endorsed_via_coauthorship(paper.id, db):
+                    advanced.append(paper.id)
         return advanced
 
     def advance_to_ai_review(self, paper_id: int, user_id: int, db: Session) -> bool:
