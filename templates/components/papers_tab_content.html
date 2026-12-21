@@ -3,7 +3,7 @@
 {% set publication_type = publication_type | default(None) %}
 
 <!-- Tab title -->
-<h2 class="text-3xl font-bold text-secondary mb-4" id="papers-title">
+<h2 class="text-3xl font-bold text-secondary mb-4" id="{{ content_target_id }}-title">
     {% if stage_name in ['Recent Movements', 'All'] %}{{ stage_name }}{% else %}{{ stage_name }} Papers{% endif %}
 </h2>
 

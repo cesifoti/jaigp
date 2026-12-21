@@ -34,7 +34,8 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label class="relative flex flex-col gap-1.5 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-primary/40 transition has-[:checked]:border-primary has-[:checked]:bg-primary/5">
                     <span class="flex items-center gap-2">
-                        <input type="radio" name="publication_type" value="ai_generated" checked
+                        <input type="radio" name="publication_type" value="ai_generated"
+                               {% if selected_type == 'ai_generated' %}checked{% endif %}
                                class="text-primary focus:ring-primary/30">
                         <span class="text-sm font-semibold text-secondary">AI-generated</span>
                     </span>
@@ -43,6 +44,7 @@
                 <label class="relative flex flex-col gap-1.5 p-4 rounded-lg border border-slate-200 cursor-pointer hover:border-accent/40 transition has-[:checked]:border-accent has-[:checked]:bg-accent/5">
                     <span class="flex items-center gap-2">
                         <input type="radio" name="publication_type" value="ai_coauthored"
+                               {% if selected_type == 'ai_coauthored' %}checked{% endif %}
                                class="text-accent focus:ring-accent/30">
                         <span class="text-sm font-semibold text-secondary">AI co-authored</span>
                     </span>
@@ -320,16 +322,18 @@ document.getElementById('submit-form').addEventListener('submit', function(e) {
 
 const coauthorBlock = document.getElementById('coauthor-responsibility');
 const coauthorCheckbox = coauthorBlock.querySelector('input[name="coauthor_responsibility_accepted"]');
+function applyPublicationTypeToggle(radio) {
+    if (radio.value === 'ai_coauthored' && radio.checked) {
+        coauthorBlock.classList.remove('hidden');
+        coauthorCheckbox.required = true;
+    } else if (radio.value === 'ai_generated' && radio.checked) {
+        coauthorBlock.classList.add('hidden');
+        coauthorCheckbox.required = false;
+    }
+}
 document.querySelectorAll('input[name="publication_type"]').forEach(radio => {
-    radio.addEventListener('change', function() {
-        if (this.value === 'ai_coauthored' && this.checked) {
-            coauthorBlock.classList.remove('hidden');
-            coauthorCheckbox.required = true;
-        } else if (this.value === 'ai_generated' && this.checked) {
-            coauthorBlock.classList.add('hidden');
-            coauthorCheckbox.required = false;
-        }
-    });
+    radio.addEventListener('change', function() { applyPublicationTypeToggle(this); });
+    if (radio.checked) applyPublicationTypeToggle(radio);
 });
 
 function selectField(fieldData) {

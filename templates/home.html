@@ -185,7 +185,7 @@
           {% endif %}
       </p>
       <div class="mb-6">
-          <a href="/submit" class="inline-block bg-primary text-white px-5 py-2.5 rounded-full hover:bg-blue-700 transition font-medium text-sm">
+          <a href="/submit?type={{ type }}" class="inline-block {% if type == 'ai_coauthored' %}bg-accent hover:bg-green-700{% else %}bg-primary hover:bg-blue-700{% endif %} text-white px-5 py-2.5 rounded-full transition font-medium text-sm">
               Submit {% if type == 'ai_coauthored' %}an AI Co-Authored{% else %}an AI-Generated{% endif %} Paper
           </a>
       </div>

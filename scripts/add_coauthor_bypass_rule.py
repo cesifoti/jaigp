@@ -18,6 +18,8 @@ import services.governance
 def main():
     db = SessionLocal()
     try:
+        url = db.bind.url.render_as_string(hide_password=True)
+        print(f"Target database: {url}")
         slug = "coauthor_endorsement_bypass_min_badge"
         if db.query(GovernanceRule).filter(GovernanceRule.slug == slug).first():
             print("already present")

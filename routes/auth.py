@@ -22,16 +22,25 @@ templates.env = register_filters(templates.env)
 
 def _reevaluate_after_badge_change(user_id: int, db: Session):
     """A badge upgrade can satisfy the endorsement bar on Stage 1 papers this
-    user has already endorsed. Re-check just those so they don't stay stuck.
+    user has already endorsed — or, for an AI Co-Authored paper, the
+    co-author bypass bar on this user's own papers (a co-author can't
+    endorse their own paper, so those are never in the Endorsement set
+    above). Re-check both so they don't stay stuck.
 
     Best-effort: never let this break the login/refresh flow.
     """
     try:
         from models.endorsement import Endorsement
+        from models.paper import PaperHumanAuthor
         from services.stage_transition import stage_transition_service
         paper_ids = [
             e.paper_id for e in db.query(Endorsement.paper_id).filter(
                 Endorsement.user_id == user_id
+            ).all()
+        ]
+        paper_ids += [
+            a.paper_id for a in db.query(PaperHumanAuthor.paper_id).filter(
+                PaperHumanAuthor.user_id == user_id
             ).all()
         ]
         if paper_ids:

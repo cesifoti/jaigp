@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 import config
 from models.submission_screening import SubmissionScreening
-from models.paper import Paper, PaperHumanAuthor
+from models.paper import Paper, PaperHumanAuthor, STAGE_NAMES
 from services.stage_transition import stage_transition_service
 
 
@@ -199,6 +199,14 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
     if outcome == "reject" and confidence == "low":
         outcome = "borderline"
 
+    # A kept ai_coauthored borderline is not a rejection of any kind — it
+    # stays published, gated on endorsement instead — so it must not feed
+    # the borderline streak/strike/cooldown bookkeeping below, which exists
+    # to penalize outcomes that got the paper deleted.
+    is_coauthored_borderline_kept = (
+        paper.publication_type == "ai_coauthored" and outcome == "borderline"
+    )
+
     # Consecutive borderline count *before* this screening
     consecutive_before = _count_consecutive_borderlines(user_id, db) if user_id else 0
 
@@ -207,7 +215,9 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
 
     from services.governance import get_rule_value_int, get_rule_value_timedelta
 
-    if outcome == "borderline":
+    if is_coauthored_borderline_kept:
+        stored_consecutive = 0
+    elif outcome == "borderline":
         new_streak = consecutive_before + 1
         streak_threshold = get_rule_value_int("screening_borderline_streak", db)
         if new_streak >= streak_threshold:
@@ -225,10 +235,6 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
         stored_consecutive = 0
     else:  # pass
         stored_consecutive = 0
-
-    is_coauthored_borderline_kept = (
-        paper.publication_type == "ai_coauthored" and outcome == "borderline"
-    )
 
     # Build screening record (paper_id stays set for passing papers and for
     # kept ai_coauthored borderlines, which are not deleted below)
@@ -256,12 +262,22 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
             if paper_obj:
                 paper_obj.status = "published"
             db.commit()
+        bypass_fired = False
         if paper.publication_type == "ai_coauthored":
             paper_obj = db.query(Paper).filter(Paper.id == paper_id).first()
             paper_obj.coauthor_bypass_eligible = True
             db.commit()
-            stage_transition_service.advance_to_endorsed_via_coauthorship(paper_id, db)
-        await asyncio.to_thread(email_service.send_screening_pass, submitter_email, title, f"/paper/{paper_id}")
+            bypass_fired = stage_transition_service.advance_to_endorsed_via_coauthorship(paper_id, db)
+
+        if bypass_fired:
+            # The paper already jumped straight to Stage 2 — send_screening_pass
+            # would wrongly say it's "eligible for endorsement" at Stage 1.
+            await asyncio.to_thread(
+                email_service.send_stage_advance_notification,
+                submitter_email, title, STAGE_NAMES[2], f"/paper/{paper_id}",
+            )
+        else:
+            await asyncio.to_thread(email_service.send_screening_pass, submitter_email, title, f"/paper/{paper_id}")
 
     elif is_coauthored_borderline_kept:
         paper.coauthor_bypass_eligible = False
