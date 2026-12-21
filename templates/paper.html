@@ -497,7 +497,7 @@
                 <!-- Human Authors -->
                 {% if paper.human_authors %}
                 <div class="mb-4">
-                    <h4 class="text-sm font-semibold text-slate-700 mb-2">Human Prompters</h4>
+                    <h4 class="text-sm font-semibold text-slate-700 mb-2">{{ 'Human Authors' if paper.publication_type == 'ai_coauthored' else 'Human Prompters' }}</h4>
                     <div class="space-y-2">
                         {% for author in paper.human_authors|sort(attribute='author_order') %}
                         <div class="flex items-start space-x-2">
