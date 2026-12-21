@@ -110,10 +110,10 @@ def _count_consecutive_borderlines(user_id: int, db: Session) -> int:
     )
     count = 0
     for s in screenings:
-        if s.outcome == "borderline" and not s.triggered_strike:
+        if s.outcome == "borderline" and not s.triggered_strike and not s.coauthored_kept:
             count += 1
         else:
-            break  # PASS, REJECT, or a previous strike resets the streak
+            break  # PASS, REJECT, a previous strike, or a kept co-authored borderline resets the streak
     return count
 
 
@@ -158,6 +158,52 @@ async def screen_paper_background(paper_id: int) -> None:
         traceback.print_exc()
     finally:
         db.close()
+
+
+MAX_COAUTHOR_CONFIRMATION_REQUESTS = 10
+
+
+async def _request_coauthor_confirmations(paper_id: int, submitter_id, title: str, db: Session) -> None:
+    """Ask unconfirmed non-self co-authors of a surviving ai_coauthored paper
+    to confirm (in-app notification + email). Capped at the first 10 by
+    author_order; the rest can still confirm via the paper-page banner.
+    Best-effort: failures are logged and never break screening."""
+    from services.email import email_service
+    from services.notification import notify_coauthor_confirmation_needed
+
+    try:
+        rows = (
+            db.query(PaperHumanAuthor)
+            .filter(
+                PaperHumanAuthor.paper_id == paper_id,
+                PaperHumanAuthor.coauthor_confirmed_at.is_(None),
+            )
+            .order_by(PaperHumanAuthor.author_order)
+            .all()
+        )
+        rows = [r for r in rows if r.user_id != submitter_id][:MAX_COAUTHOR_CONFIRMATION_REQUESTS]
+        targets = [(r.user_id, r.user.email if r.user else None) for r in rows]
+    except Exception as e:
+        print(f"[screening] Could not load co-authors for paper {paper_id}: {e!r}")
+        return
+
+    for co_user_id, co_email in targets:
+        try:
+            notify_coauthor_confirmation_needed(co_user_id, paper_id, title, db)
+            db.commit()
+        except Exception as e:
+            db.rollback()
+            print(f"[screening] coauthor confirmation notification failed for user {co_user_id}: {e!r}")
+        try:
+            if co_email:
+                await asyncio.to_thread(
+                    email_service.send_coauthor_confirmation_request,
+                    to_email=co_email,
+                    paper_title=title,
+                    paper_url=f"/paper/{paper_id}",
+                )
+        except Exception as e:
+            print(f"[screening] coauthor confirmation email failed for user {co_user_id}: {e!r}")
 
 
 async def _screen_paper(paper_id: int, db: Session) -> None:
@@ -250,6 +296,7 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
         consecutive_borderlines=stored_consecutive,
         triggered_strike=triggered_strike,
         cooldown_until=cooldown_until,
+        coauthored_kept=is_coauthored_borderline_kept,
     )
     db.add(screening)
 
@@ -278,6 +325,8 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
             )
         else:
             await asyncio.to_thread(email_service.send_screening_pass, submitter_email, title, f"/paper/{paper_id}")
+        if paper.publication_type == "ai_coauthored":
+            await _request_coauthor_confirmations(paper_id, user_id, title, db)
 
     elif is_coauthored_borderline_kept:
         paper.coauthor_bypass_eligible = False
@@ -285,6 +334,7 @@ async def _screen_paper(paper_id: int, db: Session) -> None:
         await asyncio.to_thread(
             email_service.send_coauthor_needs_endorsement, submitter_email, title, f"/paper/{paper_id}"
         )
+        await _request_coauthor_confirmations(paper_id, user_id, title, db)
 
     else:
         # Delete paper (cascade removes authors, versions, etc.)

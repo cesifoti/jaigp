@@ -1070,6 +1070,7 @@ async def score_revision_background(
                     paper_id=paper_id,
                     outcome=outcome,
                     attempts_remaining=attempts_remaining,
+                    current_stage=paper.review_stage,
                 )
         except Exception as e:
             print(f"[Reviewer3] Could not send revision-scored email for paper {paper_id}: {e!r}")

@@ -1,5 +1,6 @@
 """Email service for sending verification emails."""
 import smtplib
+from html import escape
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 import config
@@ -541,7 +542,7 @@ JAIGP Team"""
             <h2 style="color: #1e293b; margin-top: 0;">Your Paper Needs One Endorsement</h2>
             <p>Thanks for your submission! Your paper is now live on JAIGP.</p>
             <div class="highlight">
-                <strong>Paper:</strong><br>{paper_title}
+                <strong>Paper:</strong><br>{escape(paper_title)}
             </div>
             <p>To move forward in the review pipeline, your submission needs one endorsement from a verified ORCID scholar who is not an author of the paper.</p>
             <p style="text-align: center; margin: 30px 0;">
@@ -580,7 +581,7 @@ https://jaigp.org"""
             <h2 style="color: #1e293b; margin-top: 0;">Please Confirm Your Co-Authorship</h2>
             <p>You've been listed as a co-author on a paper submitted to JAIGP.</p>
             <div class="highlight">
-                <strong>Paper:</strong><br>{paper_title}
+                <strong>Paper:</strong><br>{escape(paper_title)}
             </div>
             <p>If this is correct, please confirm your involvement so it can count toward this paper's review.</p>
             <p style="text-align: center; margin: 30px 0;">
@@ -593,7 +594,7 @@ https://jaigp.org"""
         html_content = self._email_wrapper(html_body, text_content)
         return self._send_email(to_email, subject, text_content, html_content)
 
-    def send_revision_scored(self, to_email: str, paper_title: str, paper_id: int, outcome: str, attempts_remaining: int = 0) -> bool:
+    def send_revision_scored(self, to_email: str, paper_title: str, paper_id: int, outcome: str, attempts_remaining: int = 0, current_stage: int = 1) -> bool:
         """Notify author that background scoring of their revision has finished.
 
         outcome: 'approved' | 'needs_revision' | 'desk_rejected' | 'exhausted'
@@ -625,30 +626,40 @@ https://jaigp.org"""
                 f"addressed strongly enough, so your paper remains at <strong>Stage 3</strong>. {attempts_note} "
                 "Visit the review page to see the per-comment scores and submit another revision.</p>"
             )
-        elif outcome == "exhausted":
-            subject = f"Revision Scored — Review Cycle Ended: {paper_title}"
-            outcome_text = (
-                "The AI reviewers have scored your revision, and unfortunately it did not pass on the "
-                "final available attempt. Your paper has been returned to Stage 1 and will need a new "
-                "endorsement to re-enter the review pipeline."
-            )
-            outcome_html = (
-                "<p>The AI reviewers have scored your revision, and unfortunately it did not pass on the "
-                "final available attempt. Your paper has been returned to <strong>Stage 1</strong> and will "
-                "need a new endorsement to re-enter the review pipeline.</p>"
-            )
-        else:  # desk_rejected
-            subject = f"Revision Scored — Not Accepted: {paper_title}"
-            outcome_text = (
-                "The AI reviewers determined that this revision does not adequately address their "
-                "feedback. Your paper has been returned to Stage 1 and will need a new endorsement "
-                "to re-enter the review pipeline."
-            )
-            outcome_html = (
-                "<p>The AI reviewers determined that this revision does not adequately address their "
-                "feedback. Your paper has been returned to <strong>Stage 1</strong> and will need a new "
-                "endorsement to re-enter the review pipeline.</p>"
-            )
+        elif outcome in ("exhausted", "desk_rejected"):
+            if outcome == "exhausted":
+                subject = f"Revision Scored — Review Cycle Ended: {paper_title}"
+                opening = (
+                    "Thank you for the work you've put into your revisions. To maintain the quality of the "
+                    "journal, every revision is checked by our automated AI review system, and it flagged that "
+                    "the final available revision did not yet fully address the reviewers' feedback, so this "
+                    "review cycle has ended."
+                )
+            else:
+                subject = f"Revision Scored — Not Accepted: {paper_title}"
+                opening = (
+                    "Thank you for revising your paper. To maintain the quality of the journal, every revision "
+                    "is checked by our automated AI review system, and it flagged that this revision does not "
+                    "yet fully address the reviewers' feedback."
+                )
+            if current_stage >= 2:
+                closing_text = (
+                    "Because a confirmed co-author on your paper holds a qualifying badge, your paper has been "
+                    "placed back at Stage 2 (Endorsed), and you can start a new AI review whenever you're ready. "
+                    "We hope the reviewers' comments are useful."
+                )
+                closing_html = closing_text.replace("Stage 2 (Endorsed)", "<strong>Stage 2 (Endorsed)</strong>")
+            else:
+                closing_text = (
+                    "Your paper has been returned to Stage 1. Once it receives a new community endorsement, it "
+                    "can re-enter the review pipeline. We hope the reviewers' comments are useful, and we'd be "
+                    "glad to see it again."
+                )
+                closing_html = closing_text.replace("Stage 1.", "<strong>Stage 1</strong>.")
+            outcome_text = f"{opening} {closing_text}"
+            outcome_html = f"<p>{opening}</p><p>{closing_html}</p>"
+        else:
+            raise ValueError(f"unknown revision outcome: {outcome!r}")
 
         text_content = f"""Your revision has been scored.
 
@@ -664,7 +675,7 @@ JAIGP Team"""
         html_body = f"""
             <h2 style="color: #1e293b; margin-top: 0;">Your Revision Has Been Scored</h2>
             <div class="highlight">
-                <strong>Paper:</strong><br>{paper_title}
+                <strong>Paper:</strong><br>{escape(paper_title)}
             </div>
             {outcome_html}
             <p style="text-align: center; margin: 30px 0;">

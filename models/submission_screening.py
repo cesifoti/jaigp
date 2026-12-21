@@ -1,4 +1,5 @@
 """Submission screening model for AI-based quality control."""
+import sqlalchemy as sa
 from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from datetime import datetime
@@ -32,6 +33,10 @@ class SubmissionScreening(Base):
     # Consecutive-borderline tracking (snapshot at time of this screening)
     consecutive_borderlines = Column(Integer, default=0)
     triggered_strike = Column(Boolean, default=False)
+
+    # True for a borderline on an ai_coauthored paper that was kept (not
+    # deleted). Such a row breaks the borderline streak like a pass does.
+    coauthored_kept = Column(Boolean, nullable=False, default=False, server_default=sa.false())
 
     # Non-null when this record imposed a submission cooldown
     cooldown_until = Column(DateTime, nullable=True)

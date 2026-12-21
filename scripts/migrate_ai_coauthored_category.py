@@ -6,6 +6,7 @@ Adds:
   - coauthor_responsibility_accepted_at (TIMESTAMP, nullable)
   - coauthor_bypass_eligible (BOOLEAN, nullable)
   - paper_human_authors.coauthor_confirmed_at (TIMESTAMP, nullable)
+  - submission_screenings.coauthored_kept (BOOLEAN, NOT NULL, default FALSE)
 
 Idempotent (ADD COLUMN IF NOT EXISTS). Run by hand against dev first, then prod.
 It is intentionally NOT wired into init_db().
@@ -28,6 +29,7 @@ STATEMENTS = [
     "ALTER TABLE papers ADD COLUMN IF NOT EXISTS coauthor_responsibility_accepted_at TIMESTAMP;",
     "ALTER TABLE papers ADD COLUMN IF NOT EXISTS coauthor_bypass_eligible BOOLEAN;",
     "ALTER TABLE paper_human_authors ADD COLUMN IF NOT EXISTS coauthor_confirmed_at TIMESTAMP;",
+    "ALTER TABLE submission_screenings ADD COLUMN IF NOT EXISTS coauthored_kept BOOLEAN NOT NULL DEFAULT FALSE;",
 ]
 
 

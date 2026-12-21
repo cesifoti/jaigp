@@ -332,7 +332,6 @@ async def submit_paper(
     db.add(version)
 
     # Add human authors
-    non_self_coauthors = []  # other_user rows, for ai_coauthored confirmation notifications
     for idx, author_data in enumerate(human_authors_data):
         # For the submitting user, use their user_id
         if author_data.get("is_self"):
@@ -377,7 +376,6 @@ async def submit_paper(
                     # has not confirmed their involvement yet.
                 )
                 db.add(author)
-                non_self_coauthors.append(other_user)
 
     # Add AI authors
     for idx, ai_data in enumerate(ai_authors_data):
@@ -419,28 +417,6 @@ async def submit_paper(
 
     # Commit transaction
     db.commit()
-
-    # Ask each non-self co-author to confirm their involvement — required
-    # before their badge can count toward the endorsement bypass. Best-effort:
-    # a notification failure must never block the submission.
-    if publication_type == "ai_coauthored" and non_self_coauthors:
-        from services.notification import notify_coauthor_confirmation_needed
-        for co_user in non_self_coauthors:
-            try:
-                notify_coauthor_confirmation_needed(co_user.id, paper.id, title, db)
-                db.commit()
-            except Exception as e:
-                print(f"Error creating coauthor confirmation notification for user {co_user.id}: {e}")
-            try:
-                if co_user.email:
-                    await asyncio.to_thread(
-                        email_service.send_coauthor_confirmation_request,
-                        to_email=co_user.email,
-                        paper_title=title,
-                        paper_url=f"/paper/{paper.id}",
-                    )
-            except Exception as e:
-                print(f"Error sending coauthor confirmation email for user {co_user.id}: {e}")
 
     # Send verification email
     verification_url = f"{config.BASE_URL}/submit/verify/{verification_token}"
