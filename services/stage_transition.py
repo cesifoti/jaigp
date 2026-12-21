@@ -118,15 +118,28 @@ class StageTransitionService:
 
     def _qualifying_coauthor_id(self, paper_id: int, db: Session):
         """Return a user_id of a human co-author who currently meets the
-        governed bypass badge threshold, else None."""
+        governed bypass badge threshold AND has confirmed their involvement
+        on the paper, else None.
+
+        Confirmation matters because ORCID IDs are public: without it, a
+        submitter could unilaterally name any bronze+ user as a co-author
+        and self-grant the bypass with no input from that person.
+        """
         from models.user import User
         from models.paper import PaperHumanAuthor
+        from services.governance import BADGE_ORDER
         min_badge = get_rule_value("coauthor_endorsement_bypass_min_badge", db)
+        if min_badge != "any" and min_badge not in BADGE_ORDER:
+            # Unrecognized rule value (e.g. a corrupted cache entry) — fail
+            # closed to the strictest tier rather than badges_at_or_above's
+            # permissive "no restriction" fallback.
+            return None
         allowed_badges = badges_at_or_above(min_badge)
         author = db.query(PaperHumanAuthor).join(
             User, User.id == PaperHumanAuthor.user_id
         ).filter(
             PaperHumanAuthor.paper_id == paper_id,
+            PaperHumanAuthor.coauthor_confirmed_at.isnot(None),
             User.badge.in_(allowed_badges),
         ).first()
         return author.user_id if author else None
@@ -333,6 +346,12 @@ class StageTransitionService:
             notes=reason or "Paper returned to Stage 1 via desk rejection",
             db=db,
         )
+
+        # The co-author endorsement bypass is "no matter how many revision
+        # rounds" — re-fire it immediately for eligible ai_coauthored papers
+        # rather than waiting for the next sweep. Safe no-op otherwise.
+        self.advance_to_endorsed_via_coauthorship(paper_id, db)
+
         return True
 
     def rewind(self, paper_id: int, to_stage: int, admin_user_id: int, db: Session, notes: str = None) -> bool:
@@ -356,6 +375,12 @@ class StageTransitionService:
             notes=notes or f"Admin rewound to stage {to_stage}",
             db=db,
         )
+
+        if to_stage == 1:
+            # Same "no matter how many revision rounds" bypass persistence
+            # as desk_reject_to_stage1. Safe no-op if not eligible.
+            self.advance_to_endorsed_via_coauthorship(paper_id, db)
+
         return True
 
     def _record_transition(

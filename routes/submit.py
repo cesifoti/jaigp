@@ -1,6 +1,6 @@
 """Paper submission routes."""
 import asyncio
-from fastapi import APIRouter, BackgroundTasks, Request, Depends, HTTPException, Form, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Request, Depends, HTTPException, Form, Query, UploadFile, File
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from template_helpers import register_filters
@@ -62,7 +62,7 @@ def require_auth(request: Request):
     return user
 
 @router.get("", response_class=HTMLResponse)
-async def submit_form(request: Request, db: Session = Depends(get_db)):
+async def submit_form(request: Request, db: Session = Depends(get_db), type: str = Query(None)):
     """Show paper submission form."""
     user = request.session.get("user")
 
@@ -73,12 +73,15 @@ async def submit_form(request: Request, db: Session = Depends(get_db)):
     from services.governance import get_rule_value
     cover_image_required = get_rule_value("cover_image_required", db) == "required"
 
+    selected_type = type if type in ("ai_generated", "ai_coauthored") else "ai_generated"
+
     return templates.TemplateResponse(
         "submit.html",
         {
             "request": request,
             "user": user,
             "cover_image_required": cover_image_required,
+            "selected_type": selected_type,
         }
     )
 
@@ -329,6 +332,7 @@ async def submit_paper(
     db.add(version)
 
     # Add human authors
+    non_self_coauthors = []  # other_user rows, for ai_coauthored confirmation notifications
     for idx, author_data in enumerate(human_authors_data):
         # For the submitting user, use their user_id
         if author_data.get("is_self"):
@@ -342,7 +346,10 @@ async def submit_paper(
                 paper_id=paper.id,
                 user_id=user.id,
                 author_order=idx + 1,
-                contribution=author_data.get("contribution")
+                contribution=author_data.get("contribution"),
+                # The submitter obviously knows about and authored the
+                # paper, so their co-authorship is implicitly confirmed.
+                coauthor_confirmed_at=datetime.utcnow(),
             )
             db.add(author)
         else:
@@ -366,8 +373,11 @@ async def submit_paper(
                     paper_id=paper.id,
                     user_id=other_user.id,
                     author_order=idx + 1
+                    # coauthor_confirmed_at left NULL — this named author
+                    # has not confirmed their involvement yet.
                 )
                 db.add(author)
+                non_self_coauthors.append(other_user)
 
     # Add AI authors
     for idx, ai_data in enumerate(ai_authors_data):
@@ -409,6 +419,28 @@ async def submit_paper(
 
     # Commit transaction
     db.commit()
+
+    # Ask each non-self co-author to confirm their involvement — required
+    # before their badge can count toward the endorsement bypass. Best-effort:
+    # a notification failure must never block the submission.
+    if publication_type == "ai_coauthored" and non_self_coauthors:
+        from services.notification import notify_coauthor_confirmation_needed
+        for co_user in non_self_coauthors:
+            try:
+                notify_coauthor_confirmation_needed(co_user.id, paper.id, title, db)
+                db.commit()
+            except Exception as e:
+                print(f"Error creating coauthor confirmation notification for user {co_user.id}: {e}")
+            try:
+                if co_user.email:
+                    await asyncio.to_thread(
+                        email_service.send_coauthor_confirmation_request,
+                        to_email=co_user.email,
+                        paper_title=title,
+                        paper_url=f"/paper/{paper.id}",
+                    )
+            except Exception as e:
+                print(f"Error sending coauthor confirmation email for user {co_user.id}: {e}")
 
     # Send verification email
     verification_url = f"{config.BASE_URL}/submit/verify/{verification_token}"

@@ -1,17 +1,63 @@
 """Paper viewing and file serving routes."""
+from datetime import datetime
 from fastapi import APIRouter, Request, Depends, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from template_helpers import register_filters
 from sqlalchemy.orm import Session
 from models.database import get_db
-from models.paper import Paper, PaperVersion
+from models.paper import Paper, PaperVersion, PaperHumanAuthor
 from services.file_storage import file_storage
+from services.stage_transition import stage_transition_service
 from pathlib import Path
 
 router = APIRouter(prefix="/paper", tags=["papers"])
 templates = Jinja2Templates(directory="templates")
 templates.env = register_filters(templates.env)
+
+
+def require_auth(request: Request):
+    """Dependency to require authentication."""
+    user = request.session.get("user")
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
+
+
+@router.post("/{paper_id}/confirm-coauthorship")
+async def confirm_coauthorship(
+    paper_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """A named co-author confirms their involvement on a paper.
+
+    Required before their badge can count toward the AI Co-Authored
+    endorsement bypass (see services/stage_transition.py:_qualifying_coauthor_id).
+    If this confirmation is the missing piece, immediately re-check bypass
+    eligibility so the paper doesn't wait for the next sweep.
+    """
+    user_data = require_auth(request)
+
+    author = db.query(PaperHumanAuthor).filter(
+        PaperHumanAuthor.paper_id == paper_id,
+        PaperHumanAuthor.user_id == user_data["id"],
+        PaperHumanAuthor.coauthor_confirmed_at.is_(None),
+    ).first()
+    if not author:
+        raise HTTPException(
+            status_code=404,
+            detail="No unconfirmed co-authorship found for this paper",
+        )
+
+    author.coauthor_confirmed_at = datetime.utcnow()
+    db.commit()
+
+    paper = db.query(Paper).filter(Paper.id == paper_id).first()
+    if paper and paper.review_stage == 1 and paper.publication_type == "ai_coauthored":
+        stage_transition_service.advance_to_endorsed_via_coauthorship(paper_id, db)
+
+    return RedirectResponse(url=f"/paper/{paper_id}", status_code=303)
 
 @router.get("/{paper_id}/pdf")
 async def serve_pdf(

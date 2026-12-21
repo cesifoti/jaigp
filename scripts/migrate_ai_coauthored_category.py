@@ -5,6 +5,7 @@ Adds:
   - publication_type (VARCHAR(30), NOT NULL, default 'ai_generated')
   - coauthor_responsibility_accepted_at (TIMESTAMP, nullable)
   - coauthor_bypass_eligible (BOOLEAN, nullable)
+  - paper_human_authors.coauthor_confirmed_at (TIMESTAMP, nullable)
 
 Idempotent (ADD COLUMN IF NOT EXISTS). Run by hand against dev first, then prod.
 It is intentionally NOT wired into init_db().
@@ -26,12 +27,15 @@ STATEMENTS = [
     "ALTER TABLE papers ADD COLUMN IF NOT EXISTS publication_type VARCHAR(30) NOT NULL DEFAULT 'ai_generated';",
     "ALTER TABLE papers ADD COLUMN IF NOT EXISTS coauthor_responsibility_accepted_at TIMESTAMP;",
     "ALTER TABLE papers ADD COLUMN IF NOT EXISTS coauthor_bypass_eligible BOOLEAN;",
+    "ALTER TABLE paper_human_authors ADD COLUMN IF NOT EXISTS coauthor_confirmed_at TIMESTAMP;",
 ]
 
 
 def main():
     db = SessionLocal()
     try:
+        url = db.bind.url.render_as_string(hide_password=True)
+        print(f"Target database: {url}")
         for stmt in STATEMENTS:
             db.execute(text(stmt))
             db.commit()

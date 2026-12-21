@@ -68,6 +68,29 @@
                 </div>
                 {% endif %}
 
+                <!-- Co-author confirmation banner (draft copy) -->
+                {% if user and paper.publication_type == "ai_coauthored" %}
+                    {% for author in paper.human_authors %}
+                        {% if author.user_id == user.id and author.coauthor_confirmed_at is none %}
+                        <div class="mb-3 bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
+                            <svg class="w-5 h-5 text-amber-500 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                            </svg>
+                            <div class="flex-1">
+                                <p class="text-sm font-medium text-amber-800">You were listed as a co-author on this paper</p>
+                                <p class="text-xs text-amber-700 mt-1 mb-2">Confirm your involvement to help it move through review.</p>
+                                <form action="/paper/{{ paper.id }}/confirm-coauthorship" method="POST">
+                                    <button type="submit"
+                                            class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-amber-500 text-white hover:bg-amber-600 transition cursor-pointer">
+                                        Confirm Co-Authorship
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+
                 <!-- Meta info -->
                 <div class="flex flex-wrap items-center gap-4 text-sm text-slate-600">
                     <span class="flex items-center">
@@ -634,7 +657,7 @@
                     "submission": "Submitted",
                     "ai_screening_pass": "Passed AI screening",
                     "endorsement": "Endorsed",
-                    "coauthor_endorsement": "Endorsed by a co-author's badge",
+                    "coauthor_endorsement": "Advanced via co-author endorsement",
                     "ai_review_submitted": "Sent to AI review",
                     "ai_review_complete": "Completed AI review",
                     "human_review_complete": "Completed human peer review",

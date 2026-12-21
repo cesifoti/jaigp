@@ -514,7 +514,14 @@ JAIGP Team"""
 
     def send_coauthor_needs_endorsement(self, to_email: str, paper_title: str, paper_url: str) -> bool:
         """Notify an AI Co-Authored paper's author that it needs one community
-        endorsement from a qualifying co-author to advance to the next stage."""
+        endorsement to advance to the next stage.
+
+        NOTE: this fires precisely because no co-author's badge qualified for
+        the endorsement bypass, and co-authors are blocked from endorsing
+        their own paper — so this must ask for an endorsement from someone
+        who is NOT an author, not from "a qualifying co-author" (draft copy,
+        matches the terminology used by the self-endorsement block message
+        in routes/endorsements.py; flagged for Cesar's review)."""
         subject = f"Your Paper Needs One Endorsement to Advance: {paper_title}"
 
         text_content = f"""Thanks for your submission!
@@ -523,7 +530,7 @@ Your paper is now live on JAIGP at Stage 1.
 
 Paper: {paper_title}
 
-To move forward in the review pipeline, your submission needs one community endorsement from a qualifying co-author on the paper.
+To move forward in the review pipeline, your submission needs one endorsement from a verified ORCID scholar who is not an author of the paper.
 
 View your paper: https://jaigp.org{paper_url}
 
@@ -536,9 +543,51 @@ JAIGP Team"""
             <div class="highlight">
                 <strong>Paper:</strong><br>{paper_title}
             </div>
-            <p>To move forward in the review pipeline, your submission needs one community endorsement from a qualifying co-author on the paper.</p>
+            <p>To move forward in the review pipeline, your submission needs one endorsement from a verified ORCID scholar who is not an author of the paper.</p>
             <p style="text-align: center; margin: 30px 0;">
                 <a href="https://jaigp.org{paper_url}" class="button">View Your Paper</a>
+            </p>"""
+
+        html_content = self._email_wrapper(html_body, text_content)
+        return self._send_email(to_email, subject, text_content, html_content)
+
+    def send_coauthor_confirmation_request(self, to_email: str, paper_title: str, paper_url: str) -> bool:
+        """Ask a named co-author to confirm their involvement on a paper.
+
+        Draft copy, flagged for Cesar's review. Sent when an AI Co-Authored
+        paper lists someone other than the submitter as a human co-author —
+        their badge cannot count toward the endorsement bypass until they
+        confirm."""
+        subject = f"Please Confirm Your Co-Authorship: {paper_title}"
+
+        text_content = f"""Hello,
+
+You've been listed as a co-author on a paper submitted to JAIGP (Journal for AI Generated Papers):
+
+Paper: {paper_title}
+
+If this is correct, please confirm your involvement so it can count toward this paper's review:
+
+https://jaigp.org{paper_url}
+
+If you don't recognize this paper or weren't involved, you can safely ignore this email.
+
+Best regards,
+JAIGP Team
+https://jaigp.org"""
+
+        html_body = f"""
+            <h2 style="color: #1e293b; margin-top: 0;">Please Confirm Your Co-Authorship</h2>
+            <p>You've been listed as a co-author on a paper submitted to JAIGP.</p>
+            <div class="highlight">
+                <strong>Paper:</strong><br>{paper_title}
+            </div>
+            <p>If this is correct, please confirm your involvement so it can count toward this paper's review.</p>
+            <p style="text-align: center; margin: 30px 0;">
+                <a href="https://jaigp.org{paper_url}" class="button">Confirm Co-Authorship</a>
+            </p>
+            <p style="font-size: 14px; color: #64748b;">
+                If you don't recognize this paper or weren't involved, you can safely ignore this email.
             </p>"""
 
         html_content = self._email_wrapper(html_body, text_content)

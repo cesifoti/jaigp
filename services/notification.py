@@ -121,6 +121,25 @@ def ensure_ai_review_ready_notification(user_id: int, db: Session):
     )
 
 
+def notify_coauthor_confirmation_needed(user_id: int, paper_id: int, paper_title: str, db: Session):
+    """Notify a newly-listed co-author that their confirmation is needed.
+
+    Their badge cannot count toward the AI Co-Authored endorsement bypass
+    until they confirm their involvement on the paper. Does NOT commit —
+    caller owns the transaction.
+    """
+    return create_notification(
+        user_id=user_id,
+        notification_type="coauthor_confirmation_needed",
+        link=f"/paper/{paper_id}",
+        db=db,
+        content_preview=(
+            f'You were listed as a co-author on "{paper_title[:150]}" — '
+            "confirm your involvement."
+        ),
+    )
+
+
 def notify_unreachable_authors_ready(paper_id: int, db: Session) -> int:
     """For a paper that just reached Stage 2 (Endorsed), nudge every human
     author we CANNOT email. Authors with an email get the campaign email

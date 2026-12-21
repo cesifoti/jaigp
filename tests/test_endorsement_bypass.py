@@ -3,6 +3,7 @@ StageTransitionService.advance_to_endorsed_via_coauthorship and its use in
 the Stage 1 reevaluation sweep.
 """
 import secrets
+from datetime import datetime
 
 import pytest
 
@@ -17,12 +18,17 @@ from services.stage_transition import stage_transition_service
 _orcid_counter = iter(range(1, 10_000))
 
 
-def make_ai_coauthored_paper(db_session, review_stage, coauthor_bypass_eligible, coauthor_badge):
+def make_ai_coauthored_paper(
+    db_session, review_stage, coauthor_bypass_eligible, coauthor_badge, coauthor_confirmed=True
+):
     """Create an ai_coauthored Paper at the given review_stage, with one
     human co-author carrying the given badge.
 
     Sets status="published" (not just review_stage) because
     reevaluate_stage1_endorsements filters on both.
+
+    coauthor_confirmed defaults to True: these tests exercise the badge/
+    eligibility gating, not the co-author confirmation requirement itself.
     """
     user = User(
         orcid_id=f"0000-0000-0000-{next(_orcid_counter):04d}",
@@ -44,7 +50,12 @@ def make_ai_coauthored_paper(db_session, review_stage, coauthor_bypass_eligible,
     db_session.add(paper)
     db_session.flush()
 
-    db_session.add(PaperHumanAuthor(paper_id=paper.id, user_id=user.id, author_order=1))
+    db_session.add(PaperHumanAuthor(
+        paper_id=paper.id,
+        user_id=user.id,
+        author_order=1,
+        coauthor_confirmed_at=datetime.utcnow() if coauthor_confirmed else None,
+    ))
     db_session.commit()
     db_session.refresh(paper)
     return paper

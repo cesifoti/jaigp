@@ -171,6 +171,13 @@ class PaperHumanAuthor(Base):
     author_order = Column(Integer, nullable=False)
     contribution = Column(String(500), nullable=True)
 
+    # Set when this co-author has confirmed their involvement on the paper.
+    # The submitter is auto-confirmed at creation; other named co-authors
+    # start NULL until they explicitly confirm (see routes/papers.py's
+    # confirm-coauthorship route). Only confirmed co-authors' badges count
+    # toward the AI Co-Authored endorsement bypass.
+    coauthor_confirmed_at = Column(DateTime, nullable=True)
+
     # Relationships
     paper = relationship("Paper", back_populates="human_authors")
     user = relationship("User", back_populates="papers")
