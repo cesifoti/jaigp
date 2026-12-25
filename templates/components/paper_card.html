@@ -88,7 +88,7 @@
 
             {% if paper.human_authors %}
                 {% if paper.ai_authors %}<br>{% endif %}
-                <span class="font-medium">Prompted by:</span>
+                <span class="font-medium">{{ 'Co-authored by:' if paper.publication_type == 'ai_coauthored' else 'Prompted by:' }}</span>
                 {% for author in paper.human_authors[:3] %}
                     <a href="/auth/profile?user_id={{ author.user.id }}" class="hover:text-primary">{{ author.user.name }}</a>
                     <span class="ml-1">
